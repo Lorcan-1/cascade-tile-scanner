@@ -1,26 +1,29 @@
+
 import os
+import re
 import time
 
 TileNames = {
-    73: "Glacial laboratory",
-    78: "Laboratory",
-    87: "Hall of legends",
-    105: "Brig",
-    119: "Agri-zone",
-    120: "Serenity",
-    142: "Habitat",
-    144: "Lunaro",
-    162: "Angel roost",
-    164: "Amphitheatre",
-    226: "Albrecht park",
-    274: "Cargo bay",
-    402: "Hangar",
-    493: "Schoolyard",
+    "IntSchool": "Schoolyard",
+    "IntHydroponics": "Agri-zone",
+    "IntPark": "Albrecht park",
+    "IntParkA": "Albrecht park",
+    "IntShuttleBay": "Hangar",
+    "IntCargoBay": "Cargo bay",
+    "IntMelicaLab": "Glacial laboratory",
+    "IntLunaroCourt": "Lunaro",
+    "IntAmphitheatre": "Amphitheatre",
+    "IntLivingQuarters": "Habitat",
+    "IntIndoctrinationHall": "hall of legends",
+    "IntCellBlockA": "Brig",
+    "IntParkB": "Serenity",
+    "IntParkC": "Angel roost",
 }
 
 ExoCount = {
-    "Laboratory": 3,
-    "Hall of legends": 3,
+    "icy Glacial laboratory": 3,
+    "Glacial laboratory": 3,
+    "hall of legends": 3,
     "Brig": 3,
     "Agri-zone": 3,
     "Serenity": 4,
@@ -32,7 +35,6 @@ ExoCount = {
     "Cargo bay": 3,
     "Hangar": 5,
     "Schoolyard": 4,
-    "Glacial laboratory": 3,
 }
 
 eelog = os.path.join(
@@ -41,40 +43,25 @@ eelog = os.path.join(
     "EE.log"
 )
 
-
-def clear():
-    os.system("cls" if os.name == "nt" else "clear")
-
-
-Totalvalue = 0
+TotalValue = 0
 TileCount = 0
-MissingRoomDeadline = None
+CooldownDeadline = None
+FoundTiles = set()
 
 with open(eelog, "r", encoding="utf-8", errors="ignore") as f:
     f.seek(0, os.SEEK_END)
 
     while True:
-        if (
-            TileCount == 2
-            and MissingRoomDeadline is not None#the missing room deadline is ai i was losing my mind trying to find the new room id
-            and time.time() >= MissingRoomDeadline
-        ):
-            TileName = "new room"
-            TileValue = 3
-            Color = "\033[91m"
-            Reset = "\033[0m"
 
-            print(f"{Color}Tile: {TileName} | Value: {TileValue}{Reset}")
+        if CooldownDeadline is not None:
+            if time.time() < CooldownDeadline:
+                time.sleep(0.1)
+                continue
 
-            Totalvalue += TileValue
-            TileCount += 1
+            f.seek(0, os.SEEK_END)
 
-            print(f"Total exos: {Totalvalue}")
-            print("-" * 30)
-
-            Totalvalue = 0
-            TileCount = 0
-            MissingRoomDeadline = None
+            CooldownDeadline = None
+            FoundTiles.clear()
 
         line = f.readline()
 
@@ -82,45 +69,53 @@ with open(eelog, "r", encoding="utf-8", errors="ignore") as f:
             time.sleep(0.1)
             continue
 
-        if "HighLevelGraph setup" in line:
-            try:
-                TileId = int(line.split()[5])
+        if "/Lotus/Levels/Zariman/" not in line:
+            continue
 
-                if TileId not in TileNames:
-                    continue
+        Match = re.search(
+            r"/Lotus/Levels/Zariman/([^/\s\]]+)",
+            line
+        )
 
-                TileName = TileNames[TileId]
-                TileValue = ExoCount.get(TileName, 0)
+        if not Match:
+            continue
 
-                if TileValue >= 4:
-                    Color = "\033[92m"  #green 
-                elif TileValue == 3:
-                    Color = "\033[91m"  #red 
-                else:
-                    Color = "\033[97m"  #white 
+        Asset = Match.group(1)
 
-                Reset = "\033[0m"
+        if "Int" not in Asset:
+            continue
 
-                print(f"{Color}Room: {TileName} | exos: {TileValue}{Reset}")
+        if Asset in FoundTiles:
+            continue
 
-                Totalvalue += TileValue
-                TileCount += 1
+        if Asset not in TileNames:
+            continue
 
-                if TileCount == 2:
-                    MissingRoomDeadline = time.time() + 5
+        FoundTiles.add(Asset)
 
-                if TileCount == 3:
-                    if Totalvalue > 11:
-                        print(f"\033[38;5;220mTotal exos: {Totalvalue}\033[0m")
-                    elif Totalvalue < 12:
-                        print(f"Total exos: {Totalvalue}")
-                    print("-" * 30)
+        TileName = TileNames[Asset]
+        TileValue = ExoCount.get(TileName, 0)
 
-                    Totalvalue = 0
-                    TileCount = 0
-                    MissingRoomDeadline = None
+        if TileValue >= 4:
+            Color = "\033[92m"
+        elif TileValue == 3:
+            Color = "\033[91m"
+        else:
+            Color = "\033[97m"
 
-            except (IndexError, ValueError):
-                pass
+        print(f"{Color}Room: {TileName} | exos: {TileValue}\033[0m")
 
-#by fortnite 
+        TotalValue += TileValue
+        TileCount += 1
+
+        if TileCount == 3:
+            if TotalValue > 11:
+                print(f"\033[38;5;220mTotal exos: {TotalValue}\033[0m")
+            else:
+                print(f"Total exos: {TotalValue}")
+
+            print("-" * 30)
+
+            TotalValue = 0
+            TileCount = 0
+            CooldownDeadline = time.time() + 15
